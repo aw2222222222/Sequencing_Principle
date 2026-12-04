@@ -4,15 +4,16 @@
 
 ## 课程目录
 
-| 平台 | 主题 | 可以跟着动画弄清的问题 |
+| 平台 | 主题 | 学习内容 |
 | --- | --- | --- |
 | Illumina | [桥式扩增与双端边合成边测序（SBS）](./illumina/paired-end-sbs/index.html) | 双链如何成簇？R1 和 R2 怎样选链？i7、i5 在哪里读取？为什么两端都会读到接头？ |
+| Illumina | [从 Y 型接头到 FASTQ：测序原理十二问](./illumina/paired-end-sbs/qa.html) | 搜索问答、查看链方向图，拖动 PE150 滑块区分重叠与读穿，查阅 Trimmomatic 参数。 |
 
 ## 如何观看
 
 **只看一课**　打开上表中的文件，在 GitHub 文件页点击 **Download raw file**，保存为 HTML，再用浏览器打开。当前课程可以离线播放。
 
-**保存全部课程**　在仓库首页选择 **Code → Download ZIP**，解压后打开相应主题下的 `index.html`。
+**保存全部课程**　在仓库首页选择 **Code → Download ZIP**，解压后打开主题目录中的 `index.html` 观看动画，或打开 `qa.html` 阅读配套问答。
 
 ## 第一课：跟踪一个 DNA 簇
 
@@ -43,7 +44,8 @@ Sequencing_Principle/
 ├── README.md
 └── illumina/
     └── paired-end-sbs/
-        └── index.html
+        ├── index.html
+        └── qa.html
 ```
 
 1. **确定位置**。沿用已有平台目录，或新增平台。例如 PacBio HiFi 可放在 `pacbio/hifi/`，纳米孔测序可放在 `oxford-nanopore/nanopore-sequencing/`。
