@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从 Y 型接头到 FASTQ｜Illumina 测序原理 12 问</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152f42;--muted:#50647a;--teal:#006b65;--line:#d6e2e6;--paper:#fff;--gold:#ffdf98}
+body{margin:0;background:#f1f5f6;color:var(--ink);font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1060px;margin:auto;padding:32px 20px 60px}
+header{background:#102f44;color:white;border-radius:19px;padding:30px clamp(18px,4vw,45px)}
+header small{color:#8ce1ce;letter-spacing:.08em}
+h1{font-size:clamp(28px,5vw,43px);line-height:1.3;margin:12px 0}
+header p{color:#d7e7ed;margin:0 0 20px}
+a{color:var(--teal);text-underline-offset:4px}
+nav,.tools,.controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+nav a{color:white;text-decoration:none;background:#204b60;padding:6px 14px;border-radius:7px}
+.tools{margin:19px 0}button,input[type=search]{font:inherit;padding:7px 14px;border:1px solid #bfced6;border-radius:8px;color:inherit;background:white}
+button,summary,input[type=range]{cursor:pointer}button:hover{border-color:var(--teal)}input[type=search]{flex:1;min-width:200px}
+h2{font-size:22px;margin:30px 0 12px}h3{font-size:17px;margin:18px 0 4px}
+details,aside{background:white;border:1px solid var(--line);border-radius:13px;margin:10px 0;overflow:hidden}
+summary{padding:16px 20px;font-weight:700;font-size:17px}
+summary span{color:var(--teal);font:600 15px monospace;margin:0 10px 0 5px}
+details[open] summary{border-bottom:1px solid var(--line);background:#fafdfe}
+.answer,aside{padding:14px clamp(15px,3vw,30px) 20px}
+p{margin:7px 0 12px}strong{color:#005f59}
+code,pre,.seq{font-family:Consolas,"Courier New",monospace}
+code{background:#edf2f5;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:#112f44;color:#f1fbff;padding:18px;border-radius:10px;line-height:1.7;overflow:auto;font-size:15px}
+pre b{color:#ffcd78}pre em{color:#85ebd3;font-style:normal}
+.scroll{overflow:auto}svg{display:block;min-width:610px;width:100%}svg text{font:16px system-ui,sans-serif;fill:#173444;text-anchor:middle}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}td,th{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#eaf3f3;white-space:nowrap}
+.note{background:#eaf6f2;border-left:4px solid #138171;padding:12px 16px;margin:14px 0 3px}
+.lab{background:#f4f7fa;border-radius:10px;padding:18px;margin-top:15px}
+input[type=range]{accent-color:var(--teal);width:min(310px,90%)}
+.track{display:flex;border-radius:6px;overflow:hidden;height:20px;margin:5px 0 10px;background:var(--gold)}
+.track i{background:#0d8278;width:80%}
+mark{background:var(--gold);color:#583509;padding:1px 0}
+small,footer{color:var(--muted)}footer{margin-top:24px}footer a{display:inline-block;margin-right:14px}
+[hidden]{display:none!important}
+@media(max-width:640px){main{padding:14px 10px}summary{padding:13px}td,th{padding:7px}button{font-size:14px}}
+@media print{body{background:white;font-size:11pt}main{padding:0}header{color:var(--ink);background:white;padding:0}header small,header p{color:var(--ink)}nav,.tools,button,input,footer .top{display:none}details{break-inside:avoid}pre{white-space:pre-wrap}*{print-color-adjust:exact}svg{min-width:0}}
+</style></head>
+<body><main id="top">
+<header><small>测序原理学习笔记　 /　 ILLUMINA</small>
+<h1>从 Y 型接头到 FASTQ</h1>
+<p>12 个问题，沿着一条 DNA 看接头怎样赋予方向、仪器怎样读取两个末端，以及软件怎样找到剪切位置。</p>
+<nav><a href="#adapter">Y 型接头</a><a href="#library">建库与选链</a><a href="#reads">读穿与接头污染</a><a href="#trim">Trimmomatic</a></nav></header>
+<div class="tools"><input type="search" id="search" aria-label="搜索问题和答案" placeholder="搜索问题或答案，例如 P7、Index、阈值"><button id="expand">全部展开</button><button id="collapse">全部收起</button><button onclick="window.print()">打印</button></div>
+<small id="status" aria-live="polite"></small>
+<aside><strong>先约定方向</strong>
+<p>下图采用经典 TruSeq 双索引文库和传统桥式扩增。把上链从 P5 侧向 P7 侧展开。星号表示互补区域。每条序列单独写出时，都按 5′ → 3′ 读。</p>
+<div class="scroll"><svg viewBox="0 0 850 220" role="img" aria-label="橙色上链从左向右是 ACT，蓝色下链从右向左是 AGT。R1 以蓝链为模板向右，R2 以橙链为模板向左。">
+<path d="M60 85H790" stroke="#b7561d" stroke-width="5"/><path d="M60 141H790" stroke="#2076b0" stroke-width="5"/>
+<path d="M380 101v24m45-24v24m45-24v24" stroke="#607888" stroke-dasharray="3 3" stroke-width="2"/>
+<g fill="#fbe8d7"><rect x="73" y="67" width="232" height="37" rx="6"/><rect x="345" y="67" width="160" height="37" rx="6"/><rect x="545" y="67" width="230" height="37" rx="6"/></g>
+<g fill="#dceefa"><rect x="73" y="122" width="232" height="37" rx="6"/><rect x="345" y="122" width="160" height="37" rx="6"/><rect x="545" y="122" width="230" height="37" rx="6"/></g>
+<text x="37" y="91">5′</text><text x="812" y="91">3′</text><text x="37" y="147">3′</text><text x="812" y="147">5′</text>
+<text x="189" y="91">P5 · i5 区 · R1 引物区</text><text x="660" y="91">R2 引物区 · i7 区 · P7*</text>
+<text x="189" y="147">P5* 侧互补区</text><text x="660" y="147">P7 侧互补区</text>
+<text x="425" y="92" style="letter-spacing:12px">A　C　T</text><text x="425" y="147" style="letter-spacing:12px">T　G　A</text>
+<path d="M515 47H332l12-7m-12 7 12 7M332 174H515l-12-7m12 7-12 7" fill="none" stroke="#00756a" stroke-width="3"/>
+<text x="425" y="27">R2 以上链为模板，从右向左合成 AGT</text><text x="425" y="207">R1 以下链为模板，从左向右合成 ACT</text>
+</svg></div><small>图中把引物区和索引区按功能标注，长度未按比例绘制。插入片段只有 3 bp，方便逐个核对碱基。</small></aside>
+<section id="adapter"><h2>一　Y 型接头与互补茎部</h2>
+<details open><summary><span>01</span>为什么 Y 型接头需要一段互补序列？</summary><div class="answer">
+<p><strong>互补茎部让两条不同的接头链在连接端配成局部双链，分叉的两臂则保留不同的功能序列。</strong>这样，DNA 两端可以使用同一种接头结构，最终形成具有 P5 和 P7 方向的文库。</p>
+<pre>不同的臂 A ─────╲
+                 <em>════════════</em><b>T</b>   ← 连接端
+不同的臂 B ─────╱
+                 <em>互补茎部</em></pre>
+<p>在经典 A/T 连接中，突出 T 可以与 DNA 末端的 A 配对。碱基之间的氢键帮助两条链对齐，连接酶在糖磷酸骨架上形成共价键。接头本身的序列会保留在文库里。</p></div></details>
+<details open><summary><span>02</span>Stem 是 12 bp 还是 13 bp？</summary><div class="answer">
+<p>经典 TruSeq 示例中，连接前已有 <strong>12 对碱基</strong>，其中一条链末端另有一个突出 T。这一侧共有 13 个核苷酸。</p>
+<pre>5′ … <em>G C T C T T C C G A T C</em> <b>T</b> 3′
+     | | | | | | | | | | | |
+3′ … <em>C G A G A A G G C T A G</em>   5′</pre>
+<p><code>bp</code> 数碱基对，<code>nt</code> 数单链上的核苷酸。连接后，突出 T 与插入片段末端加上的 A 配对。第 9 问会用这一个 A 解释为什么读穿前缀有 13 nt。</p>
+<p>Nextera 的 19 bp Mosaic End（ME）是转座酶识别的末端元件。它和这里的 TruSeq 茎部属于不同的建库结构。</p></div></details>
+<details><summary><span>03</span>文库单链一定从 P5 写到 P7 吗？</summary><div class="answer">
+<p>先指定哪一条链。把同一个双链分子的两条链分别按 5′ → 3′ 写出来，就会看到两个方向。</p>
+<pre>链 A   5′ — P5  … <b>ACT</b> … P7* — 3′
+链 B   5′ — P7  … <em>AGT</em> … P5* — 3′</pre>
+<p>两条链互为反向互补。例如 ACT 逐位配对得到 TGA，反向书写得到 AGT。对链 A，R1 与插入序列同向。对链 B，R1 与插入序列反向互补。</p>
+<div class="note">画文库结构时，茎部与测序引物结合区域可以重叠。计算接头长度时，同一段碱基只计一次。i5 和 i7 的书写方向也需要注明参考链。</div></div></details></section>
+<section id="library"><h2>二　建库、Index 与模板选择</h2>
+<details><summary><span>04</span>常规连接法建库的各个环节分别解决什么问题？</summary><div class="answer">
+<table><tr><th>环节</th><th>目的</th></tr>
+<tr><td>片段化</td><td>得到适合目标测序任务的 DNA 片段。起始材料已是短片段时，流程可能简化。</td></tr>
+<tr><td>末端处理</td><td>让片段末端具备连接所需的结构和化学基团。</td></tr>
+<tr><td>加 A 尾</td><td>在经典 A/T 方案中，与突出 T 配对，并降低片段互相连接的机会。</td></tr>
+<tr><td>连接接头</td><td>引入后续扩增、索引读取或测序所需的序列。</td></tr>
+<tr><td>纯化与片段选择</td><td>减少游离接头、接头二聚体等，并调整片段长度分布。</td></tr>
+<tr><td>扩增与质检</td><td>按方案决定是否扩增，并检查文库浓度和片段分布。</td></tr></table>
+<p>质量检测报告中的完整文库长度通常包含接头。判断是否读穿时，要用两端接头之间的插入片段长度。</p></div></details>
+<details><summary><span>05</span>DNA 原本是双链，什么时候分开？两条链都会测到吗？</summary><div class="answer">
+<p>接好 Y 型接头后，插入片段仍是双链，分叉臂局部为单链。建库 PCR 的每一轮都会发生解链和重新合成。PCR-Free 省去了建库 PCR，进入经典成簇流程时仍需要可被捕获的单链。</p>
+<pre>                 双链文库
+                    │ 分开
+          ┌─────────┴─────────┐
+       链 A                 链 B
+   可在位置甲成簇       可在位置乙成簇
+       R1、R2               R1、R2</pre>
+<p>两条链可能分别成簇，也可能只有一条成功。一个簇就能提供一对读数。R2 的模板可以在该簇内重新生成。</p>
+<p>第一次捕获后，原始链只靠配对停留，解链后会离开。桥式扩增产生的两条链各有自己的表面固定点，所以解链后两条都能留下。</p></div></details>
+<details><summary><span>06</span>Index 是接头自带的，还是后来加的？仪器怎么读？</summary><div class="answer">
+<p>两种方式都有。全长索引接头可预先包含样本标签。使用截短接头时，后续扩增引物可补入索引和其余功能序列。具体方案取决于文库试剂。</p>
+<p>经典 MiSeq 双索引 Workflow A 中，同一个簇会产生四组读数。</p>
+<table><tr><th>读窗</th><th>从哪里开始</th><th>记录内容</th></tr>
+<tr><td>R1</td><td>R1 引物所在侧</td><td>插入片段第一端</td></tr>
+<tr><td>I1</td><td>换用 i7 读取引物</td><td>i7 标签</td></tr>
+<tr><td>I2</td><td>模板与表面 P5 引物配对，延伸至 i5 读窗</td><td>i5 标签</td></tr>
+<tr><td>R2</td><td>双端转换后，由 R2 引物起读</td><td>插入片段另一端</td></tr></table>
+<p>软件按同一个簇关联这些读数，再用索引组合匹配样本表。较长插入片段也能读到 Index，因为索引有独立的读取起点。不同平台的读取顺序、i5 方向和软件自动转换规则可能不同。</p></div></details>
+<details open><summary><span>07</span>先结合 P5 还是 P7？为什么 R1 只测一个方向？</summary><div class="answer">
+<p><strong>首次捕获取决于输入单链的末端。R1 的方向由接头、选链方式和测序引物共同决定。</strong></p>
+<table><tr><th>输入单链</th><th>3′ 端</th><th>首次配对的表面引物</th></tr><tr><td>链 A</td><td>P7*</td><td>P7</td></tr><tr><td>链 B</td><td>P5*</td><td>P5</td></tr></table>
+<p>桥式扩增后，同一簇内有两个方向的拷贝。经典体系中，两类表面引物带有可分别处理的切点。准备 R1 时，P5 侧连接被选择性切开，失去固定点的链被移走。双端转换时，再生成另一方向的模板并移走原方向的模板。</p>
+<table><tr><th>项目</th><th>R1</th><th>R2</th></tr>
+<tr><td>模板的 5′ 固定端</td><td>P7</td><td>P5</td></tr>
+<tr><td>起读侧</td><td>P5 侧</td><td>P7 侧</td></tr>
+<tr><td>模板按 5′ → 3′ 写</td><td>AGT</td><td>ACT</td></tr>
+<tr><td>实际遇到的模板碱基</td><td>T → G → A</td><td>T → C → A</td></tr>
+<tr><td>仪器记录的新链</td><td>ACT</td><td>AGT</td></tr></table>
+<div class="note">表中假设完整读出 3 bp 插入片段。长片段的 R1 和 R2 可能只部分重叠，也可能完全没有重叠。这个选链示意适用于本文的经典体系。</div></div></details></section>
+<section id="reads"><h2>三　FASTQ 中的接头污染</h2>
+<details open><summary><span>08</span>为什么 R1 和 R2 都会在 3′ 端读到接头？</summary><div class="answer">
+<p>起始侧的测序引物已经存在。仪器从引物之后新加入的第一个碱基开始记录。读完整段 DNA 后，如果还有测序循环，新链便继续进入远端接头。</p>
+<pre>R1   5′ — <em>第一端 DNA</em> — <b>P7 侧接头</b> — 3′
+R2   5′ — <em>另一端 DNA</em> — <b>P5 侧接头</b> — 3′</pre>
+<p>两条新链都向自身的 3′ 端延伸。将 R2 反向互补后画到参考链上，接头会显示在左边。原始 FASTQ 仍按合成顺序保存。内联条码、UMI 或扩增子引物等人工序列也可能按设计出现在 5′ 端。</p>
+<div class="lab"><strong>交互演示 · 固定 PE150，改变插入片段长度</strong>
+<div class="controls"><label for="insert">插入长度</label><input id="insert" type="range" min="30" max="400" value="100"><output id="size" for="insert">100 bp</output></div>
+<div class="controls" id="presets"><button>30</button><button>100</button><button>150</button><button>200</button><button>300</button><button>400</button></div>
+<p>每条 read 共 150 个位置。深绿表示插入片段，黄色表示超出插入片段的部分。</p>
+R1　5′ → 3′<div class="track"><i></i></div>
+R2　5′ → 3′<div class="track"><i></i></div>
+<p id="calc" aria-live="polite"></p><small>重叠长度只计算两端共同覆盖的插入片段。黄色部分可能包含接头和超出有效模板后的信号。</small></div>
+<p>设每端读长为 L，插入长度为 I。每端读穿长度为 <code>max(0, L − I)</code>。例如 PE150 测 200 bp 插入片段，两端重叠 100 bp，读穿长度为零。</p></div></details>
+<details open><summary><span>09</span>既然 P5 和 P7 不同，为什么接头开头有 13 个碱基相同？</summary><div class="answer">
+<p>从插入片段向外读，先经过同一种 Y 型接头形成的连接区，再进入各自不同的分叉臂。经典 TruSeq 示例的读穿序列如下。</p>
+<pre>R1   <b>A</b><em>GATCGGAAGAGC</em>ACACGTCTGAACTCCAGTCA
+R2   <b>A</b><em>GATCGGAAGAGC</em>GTCGTGTAGGGAAAGAGTGT
+     └── 13 nt ──┘↑
+                  第 14 位开始分叉</pre>
+<p>第一位 A 对应连接处的 A/T 配对，后面 12 个碱基对应互补茎部。两端在同一参考链上呈反向互补关系，再从相反方向读取，就得到了相同前缀。</p>
+<pre>S       = AGATCGGAAGAGC
+RC(S)   = GCTCTTCCGATCT
+
+参考链  5′ … RC(S) — ACT — S … 3′
+R1      5′ — ACT — S … 3′
+R2      5′ — AGT — S … 3′</pre>
+<p>这里 S 与 RC(S) 不同，所以 S 本身并非反向互补回文。Trimmomatic 的 Palindrome 指的是成对读穿时可利用的序列排列关系。</p></div></details>
+<details><summary><span>10</span>只有 30 bp 的插入片段，做 PE150 会得到多长的 read？</summary><div class="answer">
+<p>如果完成 150 个读序循环且原始输出未经剪切，每端通常有 150 个碱基位置。前 30 个来自插入片段，余下 120 个位置超出插入片段。</p>
+<p>读到的远端序列可能包含接头共同区、另一端引物结合区的其余部分、索引区及更外侧的序列。具体长度取决于文库结构。若越过有效模板，后续信号可能很弱。在部分双通道系统中，无信号可被判为 G，因此可能出现连续的 G。</p>
+<div class="note">准确剪除读穿部分后，每端最多剩 30 bp。如果设定的最短保留长度超过 30 bp，这对读段就会被过滤。</div></div></details></section>
+<section id="trim"><h2>四　Trimmomatic 去接头与质量过滤</h2>
+<details open><summary><span>11</span>软件怎样确定剪切位置？只读到 1～2 个接头碱基也能识别吗？</summary><div class="answer">
+<h3>Simple 模式</h3><p>把接头文件中的适用序列与单条 read 比对。匹配通过阈值后，按匹配位置剪去后面的部分。只有一两个接头碱基时，单靠它们很难判断边界。</p>
+<h3>Palindrome 模式</h3><p>利用 FASTA 中成对的 Prefix，在计算时扩展两条 read，再将一个方向反向互补，搜索可能的重叠位置。插入片段和两侧接头共同提供证据。软件据此推断应保留的插入长度。</p>
+<pre>扩展后的 R1       [前缀] [<em>插入片段</em>] [<b>读穿</b>]
+反向互补后的 R2   [<b>读穿</b>] [<em>插入片段</em>] [前缀]
+                         ↑        ↑
+                       插入片段边界</pre>
+<p>图中只画参与比较的区域。使用此模式需要接头文件中有成对命名的 Prefix 序列，例如 <code>PrefixPE/1</code> 和 <code>PrefixPE/2</code>。</p>
+<h3>ILLUMINACLIP 参数示例</h3>
+<pre>ILLUMINACLIP:TruSeq3-PE-2.fa:2:30:10:8:true</pre>
+<div class="scroll"><table><tr><th>参数</th><th>含义（0.36）</th></tr>
+<tr><td>FASTA</td><td>提供参考接头序列和可用的 Prefix 对。</td></tr>
+<tr><td>2</td><td>种子搜索允许的最大错配数。</td></tr>
+<tr><td>30</td><td>Palindrome 比对评分阈值。</td></tr>
+<tr><td>10</td><td>Simple 比对评分阈值。</td></tr>
+<tr><td>8</td><td>Palindrome 的最小接头长度参数。该设置下不能指望仅凭 1～2 nt 的读穿触发回文剪切。</td></tr>
+<tr><td>true / false</td><td>回文匹配成功时，true 尝试保留剪切后的两端；默认 false 丢弃 R2。留下的读段还要接受后续过滤。</td></tr></table></div>
+<p>如果 R2 在此处被丢弃，R1 又通过了后续过滤，R1 就进入单端存活文件。看到大量单独存活的 R1 时，除了质量差异，也要考虑这一默认行为。</p></div></details>
+<details open><summary><span>12</span>30 和 10 是 Q30、Q10 吗？其余参数怎样读？</summary><div class="answer">
+<p><strong>30 和 10 是比对评分阈值。Q 值描述单个碱基的错误概率。</strong>在匹配位置每个碱基约贡献 0.6 分的简化估算下，30 分约相当于 50 个完全匹配的位置，10 分约相当于 17 个。错配、质量和候选重叠范围都会影响结果，不能把这些估算当成固定长度要求。</p>
+<p>Phred 质量值满足 <code>P(错误) = 10^(−Q/10)</code>。Q15 约对应 3.16% 的错误概率，Q30 约对应 0.1%。</p>
+<h3>常用参数与示例值</h3>
+<table><tr><th>参数</th><th>作用</th></tr>
+<tr><td><code>PE</code></td><td>成对处理 R1、R2。</td></tr>
+<tr><td><code>-phred33</code></td><td>质量字符的 ASCII 值减 33 得到 Q 值。</td></tr>
+<tr><td><code>-threads 10</code></td><td>使用 10 个工作线程。</td></tr>
+<tr><td><code>ILLUMINACLIP</code></td><td>先识别并剪切接头，详见第 11 问。</td></tr>
+<tr><td><code>LEADING:3</code></td><td>从 5′ 端连续移除低于 Q3 的碱基。</td></tr>
+<tr><td><code>TRAILING:3</code></td><td>从 3′ 端连续移除低于 Q3 的碱基。</td></tr>
+<tr><td><code>SLIDINGWINDOW:4:15</code></td><td>用 4 个碱基的滑动窗口检查平均质量，低于 Q15 时触发尾部剪切。</td></tr>
+<tr><td><code>CROP:150</code></td><td>当前 read 最多保留前 150 个碱基。</td></tr>
+<tr><td><code>MINLEN:36</code></td><td>最终少于 36 bp 的 read 被丢弃，恰好 36 bp 可通过。</td></tr></table>
+<h3>双端模式的四个输出文件</h3>
+<p>按命令位置依次为 R1 配对、R1 单独存活、R2 配对、R2 单独存活。两端都存活时分别进入两个配对文件。只有一端存活时进入该端的单独存活文件。两端都被过滤时，这一对不会写入上述文件。</p></div></details></section>
+<footer><b>参考资料</b><p>
+<a href="https://www.illumina.com/Documents/products/datasheets/datasheet_truseq_sample_prep_kits.pdf">TruSeq 文库结构</a>
+<a href="https://knowledge.illumina.com/library-preparation/general/library-preparation-general-reference_material-list/000002099">双索引读取</a>
+<a href="https://knowledge.illumina.com/library-preparation/general/library-preparation-general-reference_material-list/000001314">接头序列</a>
+<a href="https://knowledge.illumina.com/library-preparation/general/library-preparation-general-reference_material-list/000003874">短插入片段与信号</a>
+<a href="https://github.com/usadellab/Trimmomatic/blob/v0.36/src/org/usadellab/trimmomatic/trim/IlluminaClippingTrimmer.java">Trimmomatic 0.36 源码</a></p>
+<a class="top" href="#top">返回顶部 ↑</a></footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id)
+const questions=Array.from(document.querySelectorAll('details'))
+const sections=Array.from(document.querySelectorAll('section'))
+const initial=questions.map(q=>q.open)
+function filter(){
+ const term=byId('search').value.trim().toLowerCase()
+ let count=0
+ questions.forEach((q,i)=>{
+  q.hidden=!q.textContent.toLowerCase().includes(term)
+  q.open=term?!q.hidden:initial[i]
+  if(!q.hidden)count++
+ })
+ sections.forEach(s=>s.hidden=!s.querySelector('details:not([hidden])'))
+ byId('status').textContent=term?'找到 '+count+' 个问题，清空搜索可查看全部。':'共 12 问 · 点击问题展开答案'
+}
+byId('search').oninput=filter
+byId('expand').onclick=()=>questions.forEach(q=>q.open=true)
+byId('collapse').onclick=()=>questions.forEach(q=>q.open=false)
+document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{
+ if(byId('search').value){byId('search').value='';filter()}
+ document.querySelector(a.hash).querySelectorAll('details').forEach(q=>q.open=true)
+})
+function update(){
+ const insert=Number(byId('insert').value)
+ const covered=Math.min(150,insert)
+ const overlap=Math.max(0,2*covered-insert)
+ byId('size').textContent=insert+' bp'
+ document.querySelectorAll('.track i').forEach(bar=>bar.style.width=covered/150*100+'%')
+ byId('calc').textContent='每端读到 '+covered+' bp 插入序列，读穿 '+(150-covered)+' bp。两端在插入片段上重叠 '+overlap+' bp，中间未覆盖 '+Math.max(0,insert-300)+' bp。'
+}
+byId('insert').oninput=update
+byId('presets').onclick=e=>{if(e.target.tagName==='BUTTON'){byId('insert').value=e.target.textContent;update()}}
+let printState
+window.onbeforeprint=()=>{
+ if(printState)return
+ printState=[...questions,...sections].map(q=>[q,q.open,q.hidden])
+ questions.forEach(q=>q.open=true)
+ sections.concat(questions).forEach(q=>q.hidden=false)
+}
+window.onafterprint=()=>{
+ for(const [q,open,hidden] of printState||[]){q.open=open;q.hidden=hidden}
+ printState=null
+}
+update()
+filter()
+</script></body></html>
