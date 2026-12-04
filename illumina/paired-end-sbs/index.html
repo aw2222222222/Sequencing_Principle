@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跟踪一个 DNA 簇 · 双端测序交互课堂</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#142c40;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1120px;margin:auto;padding:24px 18px}h1{font-size:clamp(24px,4vw,36px);margin:2px 0 16px}small,summary{color:#456377}nav,.row,footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button,select{font:inherit;color:inherit;border:1px solid #b8cbd5;border-radius:8px;background:white;padding:7px 13px;cursor:pointer}button:hover{border-color:#147974}button:disabled{opacity:.4}nav button{flex:auto;padding:7px}nav [aria-current=true],#play{background:#075e69;color:white}article{margin:14px 0;border-radius:18px;overflow:hidden;background:white;box-shadow:0 7px 28px #132e4210}.screen{background:radial-gradient(ellipse at 50% 65%,#163f55,#071524 80%);overflow:auto}svg{display:block;width:100%;min-width:700px}svg text{font:600 19px system-ui,sans-serif;fill:#f2fbff;text-anchor:middle}header{padding:16px 24px;min-height:138px}h2{font-size:22px;margin:0}p{margin:5px 0}.results{display:grid;grid-template-columns:repeat(4,1fr);background:#e1eaee;gap:1px;border-top:1px solid #dae6ec}.results div{padding:10px 16px;background:#f9fbfc}code{font:bold 21px monospace;letter-spacing:2px;display:block}mark{background:#ffe4aa;color:#783905;border-radius:3px}input{accent-color:#086970;cursor:pointer}#seek{width:100%}footer{margin:8px 0 18px}.spacer{flex:1}.lab,details{background:white;border-radius:12px;padding:14px 20px;margin:12px 0}summary{cursor:pointer;font-weight:bold}a{color:#076978}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px;border-bottom:1px solid #dce7ed}.out{animation:out 1.9s ease forwards}.appear{animation:appear .65s ease}.delayed{animation:appear .25s 1.35s both}.pulse{animation:pulse 1s ease 2}@keyframes out{to{transform:translateY(-155px);opacity:0}}@keyframes appear{from{opacity:.1}}@keyframes pulse{50%{filter:brightness(1.8)}}@media(max-width:700px){main{padding:12px 8px}.results{grid-template-columns:1fr 1fr}header{padding:14px}.screen:after{content:'左右滑动查看整幅图';display:block;text-align:center;color:white;font-size:13px}button{padding:6px 9px}}@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+</style>
+<main>
+<small>生物信息学课堂　 /　 经典 Illumina 桥式扩增 · 双索引 Workflow A</small>
+<h1>跟踪一个 DNA 簇，从双链到四组读数</h1>
+<nav id="nav"></nav>
+<article>
+<div class="screen"><svg id="film" viewBox="0 0 1000 432" role="img" aria-labelledby="title note"></svg></div>
+<header aria-live="polite"><h2 id="title"></h2><p id="note"></p></header>
+<div class="results" id="results"></div>
+</article>
+<input id="seek" type="range" min="0" value="0" aria-label="动画进度">
+<footer><button id="back">上一步</button><button id="play">▶ 播放</button><button id="next">下一步</button><button id="again">重播本步</button><select id="speed" aria-label="每步时长"><option value="4500">正常</option><option value="8000">慢速</option><option value="2200">快速</option></select><span class="spacer"></span><span id="count"></span></footer>
+<section class="lab"><b>试一试　读多少个碱基会读到接头？</b>
+<div class="row"><label for="len">每端读长</label><input type="range" min="1" max="9" value="6" id="len"><strong id="length"></strong><button id="demo">跳到读穿演示</button></div>
+<p id="explain"></p><div id="preview"></div>
+<p>黄色是读入的接头。把读长从 3 调到 4，看看两个读段的哪一端多出了一个 A。也可以把插入片段想成 120 bp，做 PE150 时，每端最多会再读入 30 bp 的接头序列。</p></section>
+<details open><summary>两种方向怎么选？双链的另一半去哪了？</summary>
+<p>方向由文库两端的接头决定。表面两类引物在靠近固定端的位置带有可分别处理的切点。图中用菱形和圆环区分。选择性切开一种连接后，解链、冲洗就能带走失去固定点的链。选择作用于整个流动槽，与插入序列是 ACT 还是其他序列无关。具体切点化学随平台而异。</p>
+<p>双链文库分成两条单链后，两条都有机会在不同位置成簇，也可能只有一条成功。一个簇即可产生配对的 R1、R2。软件按同一簇的位置关联两次读数，无需寻找原始双链的另一半。</p></details>
+<details><summary>为什么接头出现在 3′ 端？什么时候会看到 5′ 序列？</summary>
+<p>标准读段从靠近插入片段边界的测序引物之后开始记录。起始侧的引物本身已经存在，仪器从新加入的第一个碱基开始计数。读完插入片段后，继续合成才会进入远端接头。每个新碱基都加到新链的 3′ 端，所以 R1 和 R2 在 FASTQ 中都把读穿接头写在右边。</p>
+<p>如果将 R2 反向互补后与 R1 对齐，接头会显示在图的左边。原始 R2 的接头仍在其自身的 3′ 端。扩增子引物、内联条码或 UMI 也可能按建库设计出现在读段 5′ 端。</p>
+<p>示例采用 TruSeq 双索引接头的读穿前缀。R1 为 AGATCGGAAGAGCAC…，R2 为 AGATCGGAAGAGCGT…。这段动画最多展示前六个接头碱基，因此两端恰好相同。极短插入片段和四碱基索引仅用于演示方向。</p></details>
+<details><summary>Index 和接头是什么关系？其他仪器也按这个顺序吗？</summary>
+<p>接头是加在插入片段两端的结构，包含表面结合区、引物结合区等。i7 和 i5 是其中用来标记样本的短序列。仪器按设定的窗口分别采集 I1 和 I2。拆样软件把这一对读数与样本表匹配，再把同簇的 R1、R2 分配给对应样本。索引可能写入 FASTQ 标题，是否另存索引文件取决于软件设置。</p>
+<p>本片采用经典 MiSeq 的 Workflow A。Workflow B 在互补链再合成后用溶液引物读 i5，原始方向相反。例如本图的 GCTA 会读作 TAGC。部分系统还支持先读索引。样本表所需方向取决于设备和软件是否自动转换。</p></details>
+<small>图为原理示意，长度、拷贝数和切点符号均未按实物比例绘制。星号表示对应区域的互补形式。键盘 ← → 翻页。</small>
+<p><a href="https://knowledge.illumina.com/library-preparation/general/library-preparation-general-reference_material-list/000002099">Illumina 双索引流程</a> · <a href="https://knowledge.illumina.com/library-preparation/general/library-preparation-general-reference_material-list/000001314">接头序列</a> · <a href="https://patents.google.com/patent/US20190352327/en">选择性切除示例</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const A='#ffad65',B='#53ccff',G='#68edb1',Y='#ffcf65',V='#ceacff',W='#e9f7ff',red='#ff687f'
+const text=(x,y,t,c=W,s=19)=>`<text x="${x}" y="${y}" style="fill:${c};font-size:${s}px">${t}</text>`
+const group=(body,cls='',transform='')=>`<g class="${cls}" transform="${transform}">${body}</g>`
+const line=(d,c,w=5,extra='')=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`
+const box=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${c}"/>`
+const ball=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
+const defs='<defs><linearGradient id="glass" x2="0" y2="1"><stop stop-color="#6198ac"/><stop offset="1" stop-color="#173d55"/></linearGradient><radialGradient id="bead" cx=".3" cy=".25" r=".8"><stop stop-color="white"/><stop offset=".5" stop-color="#91bbcd"/><stop offset="1" stop-color="#234259"/></radialGradient></defs>'
+const floor='<path d="M105 318H895L977 383H23Z" fill="url(#glass)"/>'+line('M23 387H977','#85aabc',3)+text(500,414,'流动槽表面　● 固定在 5′ 端',W,16)
+const anchor=x=>ball(x,350,10,'url(#bead)')
+const pair=(x,y,h)=>line('M'+x+' '+y+'v'+h,'#bad3db',2,'stroke-dasharray="4 6"')
+const tube=(d,c)=>line(d,'#061725',13)+line(d,c,9)+line(d,'#ffffff66',2)
+const site=(x,y,left)=>left?group(box(x-8,y-8,16,16,Y),'','rotate(45 '+x+' '+y+')'):ball(x,y,11,V)+ball(x,y,5,'#132e48')
+const bases=(seq,x,y,c,dx=56)=>Array.from(seq,(b,j)=>box(x+j*dx-20,y-21,40,42,typeof c==='function'?c(j):c)+text(x+j*dx,y+8,b,'#0c2436',24)).join('')
+const complement=s=>Array.from(s,b=>({A:'T',T:'A',C:'G',G:'C'})[b]).join('')
+
+const layout=['P5','i5','R1 位点','ACT','R2 位点','i7','P7*']
+function map(active){
+ return layout.map((s,j)=>{const x=52+j*129;return box(x,15,122,38,active.includes(j)?(j===1||j===5?V:j===3?G:Y):'#29465a')+text(x+61,41,s,active.includes(j)?'#102535':W,17)}).join('')+text(27,41,'5′')+text(974,41,'3′')
+}
+function duplex(split){
+ const strand=(top,y)=>tube('M165 '+y+'H835',top?A:B)+text(129,y+6,top?'5′':'3′')+text(871,y+6,top?'3′':'5′')+
+ (top?['P5','GCTA','R1','ACT','R2','ACGA','P7*']:['P5*','CGAT','R1*','TGA','R2*','TGCT','P7']).map((s,j)=>box(168+98*j,y-20,76,40,top?A:B)+text(206+98*j,y+7,s,'#102535',18)).join('')
+ const lower=split?group('<animateTransform attributeName="transform" type="translate" from="0 -66" to="0 0" dur="1.2s"/>'+strand(false,311)):strand(false,245)
+ return text(500,102,split?'变性后，两条单链可以分别落到不同位置':'已接好双索引接头的双链文库')+strand(true,165)+lower+(split?text(500,214,'↑ 跟踪这条链在位置 A 形成的簇',A)+text(500,365,'另一条也可能独立形成簇 B',B):Array.from({length:19},(_,j)=>pair(176+j*36,190,32)).join('')+text(500,335,'两条链反向平行。星号表示互补区域。'))
+}
+function arch(){
+ const bend='M745 350 C745 48 255 48 255 241 L255 292'
+ return floor+text(500,94,'侧视图　蓝链的自由端向邻近引物弯下')+
+ tube('M225 350V231',A)+
+ '<path d="'+bend+'" stroke="'+B+'" stroke-width="10" fill="none" stroke-linecap="round"><animate attributeName="d" dur="2s" values="M745 350 C745 245 740 190 714 129 L701 110;M745 350 C745 95 490 95 396 141 L360 160;'+bend+'"/></path>'+
+ anchor(225)+anchor(745)+site(225,316,true)+site(745,316,false)+text(191,344,'5′')+text(779,344,'5′')+text(194,236,'3′')+text(181,284,'P5',A)+text(789,282,'P7',B)+
+ group([251,263,275,287].map(y=>line('M234 '+y+'H249',W,2)).join('')+text(284,301,'3′',B)+text(304,255,'P5*',B)+text(500,271,'配对后，左侧引物可以延伸',G)+text(500,302,'下一幅将这座桥展开',W,16),'delayed')
+}
+function bridge(stage){
+ const capture=stage<3,copy=stage>=1,orange=stage>=4
+ let s=floor+text(500,92,['右端配对','从右向左复制 ←','原始链离开 ↑','自由端弯回，与 P5 配对','从左向右复制 →','重新生成固定的橙链 →'][stage])
+ const left=capture?'M210 350V270H307':orange?'M210 350V183Q210 154 240 154H770':'M210 350V183Q210 154 240 154H307'
+ const right=copy?'M790 350V244Q790 215 760 215H230':'M790 350V244Q790 215 760 215H693'
+ s+=tube(left,A)+(stage===3?'':tube(right,B))+anchor(210)+anchor(790)+site(210,302,true)+site(790,302,false)+text(180,329,'5′')+text(822,329,'5′')+text(259,capture?251:136,'P5',A)+text(742,253,'P7',B)
+ if(capture)s+=group(tube('M232 154H770',A)+bases('ACT',444,154,A)+text(740,133,'P7*',A)+text(812,160,'3′')+text(264,133,'P5',A)+text(200,160,'5′',A),stage===2?'out':'')
+ if(copy)s+=group(bases('TGA',444,215,B)+text(285,237,'P5*',B,15)+text(238,199,'3′',B,15),'appear')
+ else s+=text(662,224,'3′',B)
+ if(orange)s+=group(bases('ACT',444,154,A)+text(811,161,'3′',A),'appear')
+ else s+=text(336,capture?277:160,'3′',A)
+ if(stage<2||orange)s+=pair(743,169,31)
+ if(stage>=3)s+=pair(267,169,31)
+ if(stage===1||orange)s+=[444,500,556].map(x=>pair(x,177,15)).join('')
+ if(stage===3)s=tube(right,B)+s
+ return s
+}
+function cluster(mode){
+ const cutting=mode===2||mode===3||mode===4
+ const caption=['解链后，两条链各有一个固定点','一个簇中有两个方向的拷贝','识别黄色菱形切点，断开 P5 侧','洗走橙链，蓝链仍固定','双端转换后，断开 P7 侧并洗走蓝链'][mode]
+ let s=floor+text(500,91,caption)+text(500,122,'◆ P5 侧切点　　　◎ P7 侧切点',W,16)
+ for(let j=0;j<(mode?6:2);j++){
+ const x=mode?165+j*134:330+j*340,left=j%2===0,c=left?A:B,cut=cutting&&(mode===4?!left:left)
+ const body=tube('M'+x+' 285V157',c)+text(x+29,164,'3′',c,16)+text(x+36,269,left?'P5':'P7',c,16)+
+ Array.from(left?'TCA':'TGA',(b,k)=>ball(x,182+k*38,17,c)+text(x,189+k*38,b,'#0c2436')).join('')
+ s+=tube('M'+x+' 350V'+(cut?318:280),c)+anchor(x)+text(x+27,341,'5′',W,15)+group(body,cut&&mode!==2?'out':'appear')+(cut?text(x,311,'×',red,35):site(x,301,left))
+ }
+ return s
+}
+
+const sequences=['ACTAGATCG','ACGA','GCTA','AGTAGATCG']
+const names=['R1','I1 · i7','I2 · i5','R2']
+const length=()=>Number($('len').value)
+const target=k=>sequences[k].slice(0,k===0||k===3?length():4)
+function synthesis(k,n,remove=false){
+ const reverse=k===3,index=k===1||k===2,dir=reverse?-1:1
+ const seq=index?sequences[k]:sequences[k].slice(0,Math.max(3,length()))
+ const x0=500-dir*(seq.length-1)*28,dx=dir*56
+ const start=x0-dir*52,end=x0+dx*(seq.length-1)+dir*48
+ const tint=j=>index?V:j<3?G:Y
+ const template=reverse?A:B,anchorX=reverse?100:900
+ let s=floor+text(500,88,index?(k===1?'定位到 i7 前方　→':'由表面 P5 引物延伸进入 i5　→'):(reverse?'← 从右端起读，先经过插入片段，再进入左侧接头':'从左端起读，先经过插入片段，再进入右侧接头 →'))
+ s+=tube('M'+anchorX+' 350V165H'+(reverse?870:130),template)+anchor(anchorX)+text(anchorX+25,329,'5′',template)+text(reverse?898:102,172,'3′',template)
+ s+=bases(complement(seq),x0,165,template,dx)
+ if(!index){
+ s+=text(x0+dx,128,'插入片段',G,16)
+ if(seq.length>3)s+=text((x0+3*dx+end)/2,128,'远端接头',Y,16)+line('M'+(x0+2.5*dx)+' 139v135',Y,2,'stroke-dasharray="4 5"')
+ }else s+=text(500,129,k===1?'i7 模板区':'i5 模板区',V,17)
+ const primerStart=start-dir*113
+ let product=tube('M'+primerStart+' 242H'+(start+dx*n),G)+pair(start-dir*47,175,57)+text(start-dir*52,280,['R1 引物','i7 引物','P5 延伸段','R2 引物'][k],W,16)+text(start+dx*n+dir*24,249,'3′',G)
+ if(k===2)product+=tube('M100 350V242H'+primerStart,G)+anchor(100)+text(127,330,'5′')
+ else product+=text(primerStart-dir*24,249,'5′',G)
+ for(let j=0;j<n;j++){
+ const incoming=j===n-1&&!remove
+ const motion=incoming?'<animateTransform attributeName="transform" type="translate" from="0 93" to="0 0" dur=".65s"/>':''
+ product+=pair(x0+dx*j,189,28)+group(motion+bases(seq[j],x0+dx*j,242,tint(j)),incoming?'pulse':'')
+ }
+ s+=group(product,remove?'out':'')
+ if(n&&!remove)s+=group(ball(358,307,17,tint(n-1))+text(518,314,'第 '+n+' 轮　记录 '+seq[n-1]+'　'+(index?'索引':n>3?'接头':'插入片段'),tint(n-1)),'pulse')
+ else s+=text(500,314,remove?'读数已保存，移除这条新链':'下一次加入的碱基将被记录',W,17)
+ return s
+}
+function summary(){
+ return text(500,101,'同一簇的位置把四次读数关联起来')+text(500,150,'样本甲　i7 = ACGA　＋　i5 = GCTA　✓',V,23)+text(500,193,'样本乙　i7 = TCCA　＋　i5 = CTAG', '#93aabd',17)+[0,3].map((k,j)=>text(192,257+j*72,names[k]+'　5′')+bases(target(k),255,250+j*72,i=>i<3?G:Y)+text(255+56*length(),257+j*72,'3′')).join('')+text(500,405,'绿色为插入片段，黄色为读穿接头。两行均按 FASTQ 的书写方向排列。',W,17)
+}
+let frames=[],current=0,timer
+function build(){
+ frames=[]
+ const add=(chapter,title,note,active,draw,k=-1,n=0)=>frames.push({chapter,title,note,active,draw,k,n})
+ const all=[0,1,2,3,4,5,6]
+ add('双链','先看完整的双链文库','上方是沿 R1 方向展开的文库地图。两端的接头里有表面结合区、样本索引和测序引物结合区。橙链从左往右读为 ACT，蓝链从右往左读为 AGT。',all,()=>duplex(false))
+ add('双链','双链分开，各自有机会成簇','变性使互补碱基分开，两条链各自保留连接在本链上的接头。下面只跟踪橙链。即使原来的蓝链没有落到芯片上，这个簇也能读出 R1 和 R2。',all,()=>duplex(true))
+ const stages=[
+ ['捕获','输入链通过 P7* 暂时结合','橙链右端的 P7* 与芯片 P7 配对。蓝色表面引物的 5′ 端固定，3′ 端可延伸。下图为局部展开，索引等区域暂时折叠。',[6],()=>bridge(0)],
+ ['捕获','表面引物复制输入链','蓝链从右向左延伸，依次加入 A、G、T。图上从左向右看到 TGA，沿蓝链自己的 5′ → 3′ 读就是 AGT。',[3,6],()=>bridge(1)],
+ ['捕获','解链，洗去最初的橙链','原始橙链只靠配对停留。解链后它随液体离开。新蓝链通过右侧固定点留在芯片上。',[6],()=>bridge(2)],
+ ['成桥','为什么叫桥式扩增？','蓝链的 5′ 端固定在右侧，自由的 3′ 端能弯到附近的 P5 引物旁。两端同时接触流动槽时，整条链就拱成一座桥。',[0,6],arch],
+ ['成桥','展开看桥的两个支点','右端仍固定。左侧 P5* 与表面 P5 配对。图中将桥展开，便于同时看到两个支点。',[0,6],()=>bridge(3)],
+ ['成桥','从左侧复制出新的橙链','P5 引物向右延伸，合成 ACT。这条橙链从固定引物长出来，因而有自己的固定点。',[0,3],()=>bridge(4)],
+ ['成桥','再解链，这一次两条都留下','沿每条链从底部的 5′ 向上读。左侧是 ACT，右侧是 AGT。解链只解除配对，两条链各自仍与芯片相连。',[0,6],()=>cluster(0)],
+ ['成桥','重复成桥、延伸、解链，形成一个簇','每条链都能继续复制。这里用六条代表许多拷贝。两种方向在同一个簇中共存。',[0,6],()=>cluster(1)],
+ ['选链','为什么可以只切掉一个方向？','两类表面引物预先带有可分别识别的化学切点。第一种切除反应作用于菱形位点，断开 P5 侧的橙链。圆环位点仍连接。仪器无需检查 ACT 的序列。',[0],()=>cluster(2)],
+ ['选链','冲洗后，同一簇里只剩一个模板方向','断开的橙链离开，P7 固定的蓝链留下。许多蓝色模板会同步产生信号。接下来放大其中一条。',[6],()=>cluster(3)]]
+ stages.forEach(args=>add(...args))
+ for(let k=0;k<4;k++){
+ const chapter=['R1','i7','i5','R2'][k],idx=k===1||k===2
+ if(k===3){
+ add('换向','用蓝链重新生成固定的橙链','表面引物延伸，重新合成完整互补链。图中简化了有限轮次的再扩增。橙链包含整段插入片段，即使 R1 只读了几个碱基也可以从另一端读。',[0,6],()=>bridge(5))
+ add('换向','这次切开另一类连接','第二种切除反应作用于圆环切点。P7 固定的蓝色模板被移走，P5 固定的橙色模板留下，供 R2 使用。',[6],()=>cluster(4))
+ }
+ const intro=['R1 引物在插入片段左侧配对。引物本身已经合成，第一轮记录的是紧挨着它的新碱基。图中只展开本次读窗，绿色表示新链。','移除 R1 产物后，换用 Index 1 引物，在同一条蓝色模板的 i7 前方起读。无需从插入片段一路读到 i7。','移除 I1 产物后，蓝链弯回与表面 P5 引物结合。经典 MiSeq 流程先延伸 7 轮且不成像，到达 i5 读窗后再开始采集信号。图中将桥展开。','R2 引物结合在插入片段右侧。沿橙色模板从右向左读，先遇到 T。下方结果栏始终按新链的 5′ → 3′ 顺序写。'][k]
+ add(chapter,names[k]+'　定位起点',intro,[[2],[5],[0,1],[4]][k],()=>synthesis(k,0),k)
+ for(let n=1;n<=target(k).length;n++){
+ const b=target(k)[n-1],tail=!idx&&n>3
+ let note='模板 '+complement(b)+' 配对新碱基 '+b+'。成像后，软件根据簇的信号记录 '+b+'。'
+ if(idx)note+=' 这一轮写入 '+names[k]+' 的独立读窗。'
+ else if(tail)note+=' 插入片段只有 3 bp，聚合酶已进入'+(k===0?'右侧':'左侧')+'接头。这个碱基追加在 '+chapter+' 新链的 3′ 端。'
+ else note+=' 新链沿 5′ → 3′ 延伸。每轮成像后解除末端阻断，才能继续加入下一个碱基。'
+ add(chapter,names[k]+'　第 '+n+' 轮 · '+(idx?'读取样本索引':tail?'读入远端接头':'读取插入片段'),note,[idx?(k===1?5:1):tail?(k===0?4:2):3],()=>synthesis(k,n),k,n)
+ }
+ if(k<2)add(chapter,'保留读数，移除测序产物','刚合成的绿色链与模板分离。蓝色模板仍固定在表面，下一次读取可以从另一个位置开始。',[k===0?3:5],()=>synthesis(k,target(k).length,true))
+ }
+ add('结果','按索引组合拆样，再看两端的 3′ 尾部','这对索引匹配样本甲。R1 和 R2 都按加入顺序保存，即使 R2 在图上向左延伸，读穿的接头也排在 R2 的末尾。下方滑块可以改变两端读长。',all,summary)
+ $('nav').replaceChildren()
+ const seen=new Set()
+ frames.forEach((f,i)=>{if(seen.has(f.chapter))return;seen.add(f.chapter);const b=document.createElement('button');b.textContent=f.chapter;b.onclick=()=>jump(i);$('nav').append(b)})
+ $('seek').max=frames.length-1
+}
+function format(k,s){
+ return k===0||k===3?s.slice(0,3)+(s.length>3?'<mark>'+s.slice(3)+'</mark>':''):s
+}
+function show(i){
+ current=Math.max(0,Math.min(i,frames.length-1))
+ const f=frames[current]
+ $('title').textContent=f.title;$('note').textContent=f.note
+ $('film').innerHTML=defs+map(f.active)+f.draw()
+ const reads=['','','','']
+ for(const step of frames.slice(0,current+1))if(step.k>=0)reads[step.k]=target(step.k).slice(0,step.n)
+ $('results').innerHTML=reads.map((s,k)=>'<div>'+names[k]+'<code>'+(format(k,s)||'—')+'</code></div>').join('')
+ $('seek').value=current;$('count').textContent=(current+1)+' / '+frames.length
+ for(const b of $('nav').children)b.setAttribute('aria-current',b.textContent===f.chapter)
+ $('back').disabled=!current;$('next').disabled=current===frames.length-1
+ if($('next').disabled)stop()
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶ 播放'}
+function jump(i){stop();show(i)}
+function play(){if(current===frames.length-1)show(0);$('play').textContent='暂停';timer=setInterval(()=>show(current+1),Number($('speed').value))}
+function resize(){
+ const old=frames[current]
+ build()
+ const n=length()
+ $('length').textContent=n+' bp'
+ $('explain').textContent='插入片段固定为 3 bp。每端读到 '+Math.min(n,3)+' 个插入碱基、'+Math.max(0,n-3)+' 个接头碱基。'
+ $('preview').innerHTML=[0,3].map(k=>'<code>'+names[k]+'　5′–'+format(k,target(k))+'–3′</code>').join('')
+ let i=old?frames.findIndex(f=>f.title===old.title&&f.chapter===old.chapter):0
+ if(i<0)i=frames.findLastIndex(f=>f.k===old.k)
+ jump(i)
+}
+$('len').oninput=resize
+$('demo').onclick=()=>jump(frames.findIndex(f=>f.k===0&&f.n===Math.min(length(),4)))
+$('seek').oninput=e=>jump(Number(e.target.value))
+$('back').onclick=()=>jump(current-1);$('next').onclick=()=>jump(current+1)
+$('again').onclick=()=>jump(current);$('play').onclick=()=>timer?stop():play()
+$('speed').onchange=()=>{if(timer){stop();play()}}
+document.onkeydown=e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;if(e.key==='ArrowLeft')jump(current-1);if(e.key==='ArrowRight')jump(current+1)}
+resize()
+</script></html>
